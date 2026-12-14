@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head><title>Shop</title></head>
+<body style="font-family:sans-serif">
+<h1>Shop (dev)</h1>
+<p id="ver">loading...</p>
+<ul id="list"></ul>
+<script>
+fetch('/api/version').then(r => r.json()).then(d => {
+  document.getElementById('ver').textContent = 'backend ' + d.version + ' on ' + d.pod;
+});
+fetch('/api/products').then(r => r.json()).then(d => {
+  d.items.forEach(p => {
+    const li = document.createElement('li');
+    li.textContent = p.name;
+    document.getElementById('list').appendChild(li);
+  });
+});
+</script>
+</body>
+</html>

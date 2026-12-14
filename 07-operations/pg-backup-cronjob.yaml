@@ -1,0 +1,94 @@
+# Postgres backup: a CronJob runs pg_dump into a PVC that lives on a different node (w2) than the DB (w1).
+# The backup pod needs its own NetworkPolicy rules because the namespace is default-deny.
+#
+# Run one now:
+#   kubectl create job --from=cronjob/pg-backup manual-backup-1 -n dev
+#   kubectl logs job/manual-backup-1 -n dev
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pg-backups
+  namespace: dev
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-storage
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-allow-backup
+  namespace: dev
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: pgbackup
+    ports:
+    - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pgbackup-egress
+  namespace: dev
+spec:
+  podSelector:
+    matchLabels:
+      app: pgbackup
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: postgres
+    ports:
+    - {protocol: TCP, port: 5432}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pg-backup
+  namespace: dev
+spec:
+  schedule: "*/10 * * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: pgbackup
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: dump
+            image: postgres:16
+            env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_PASSWORD
+            envFrom:
+            - configMapRef:
+                name: app-config
+            command: ["sh", "-c", "pg_dump -h postgres -U $POSTGRES_USER -d $POSTGRES_DB -Fc -f /backup/shopdb-$(date +%Y%m%d-%H%M%S).dump && ls -lh /backup"]
+            resources:
+              requests: {cpu: 50m, memory: 64Mi}
+              limits:   {cpu: 200m, memory: 256Mi}
+            volumeMounts:
+            - name: backup
+              mountPath: /backup
+          volumes:
+          - name: backup
+            persistentVolumeClaim:
+              claimName: pg-backups

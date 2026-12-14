@@ -1,0 +1,11 @@
+# Non-secret application settings, read by the backend and by Postgres.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: dev
+data:
+  POSTGRES_DB: shopdb
+  POSTGRES_USER: shop
+  REDIS_HOST: redis
+  APP_ENV: dev

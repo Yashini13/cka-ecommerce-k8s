@@ -1,0 +1,43 @@
+# Restore the newest dump from the backup PVC.
+# Disaster simulation first:
+#   kubectl exec -n dev postgres-0 -- psql -U shop -d shopdb -c "DROP TABLE products;"
+# Then:
+#   kubectl apply -f pg-restore-job.yaml
+#   kubectl logs job/pg-restore -n dev
+#   kubectl exec -n dev postgres-0 -- psql -U shop -d shopdb -c "SELECT * FROM products;"
+#   kubectl delete job pg-restore -n dev
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pg-restore
+  namespace: dev
+spec:
+  template:
+    metadata:
+      labels:
+        app: pgbackup      # matches the NetworkPolicies that allow access to postgres
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: restore
+        image: postgres:16
+        env:
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-credentials
+              key: POSTGRES_PASSWORD
+        envFrom:
+        - configMapRef:
+            name: app-config
+        command: ["sh", "-c", "f=$(ls -t /backup/*.dump | head -1); echo restoring $f; pg_restore -h postgres -U $POSTGRES_USER -d $POSTGRES_DB --clean --if-exists $f"]
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits:   {cpu: 200m, memory: 256Mi}
+        volumeMounts:
+        - name: backup
+          mountPath: /backup
+      volumes:
+      - name: backup
+        persistentVolumeClaim:
+          claimName: pg-backups

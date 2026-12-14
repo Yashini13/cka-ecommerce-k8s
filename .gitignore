@@ -1,0 +1,15 @@
+# Credentials and keys: never commit these
+*.pem
+*.key
+*.crt
+kubeconfig*
+.kube/
+.env
+secret.yaml
+summary.txt
+
+# Snapshots and local artefacts
+*.db
+*.dump
+tls.key
+tls.crt

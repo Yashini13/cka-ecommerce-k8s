@@ -1,0 +1,55 @@
+# kubeadm has no dynamic provisioner, so storage is static:
+# a StorageClass with no provisioner plus hand-made local PersistentVolumes.
+#
+# Prepare the directories first (SSH to the worker named in each PV):
+#   on w1:  sudo mkdir -p /mnt/data/postgres-dev && sudo chown 999:999 /mnt/data/postgres-dev
+#   on w2:  sudo mkdir -p /mnt/data/pgbackup
+#
+# Backups live on a different node (w2) than the database (w1) on purpose.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-storage
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: postgres-dev-pv
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  local:
+    path: /mnt/data/postgres-dev
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values: [w1]
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pgbackup-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  local:
+    path: /mnt/data/pgbackup
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values: [w2]

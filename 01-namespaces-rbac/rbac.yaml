@@ -1,0 +1,39 @@
+# Read-only access to application objects in dev.
+# Test with:
+#   SA=system:serviceaccount:dev:dev-reader
+#   kubectl auth can-i list pods   -n dev  --as=$SA   # yes
+#   kubectl auth can-i delete pods -n dev  --as=$SA   # no
+#   kubectl auth can-i list pods   -n prod --as=$SA   # no
+#   kubectl auth can-i get secrets -n dev  --as=$SA   # no
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dev-reader
+  namespace: dev
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: app-reader
+  namespace: dev
+rules:
+- apiGroups: [""]
+  resources: ["pods", "pods/log", "services", "configmaps"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dev-reader-binding
+  namespace: dev
+subjects:
+- kind: ServiceAccount
+  name: dev-reader
+  namespace: dev
+roleRef:
+  kind: Role
+  name: app-reader
+  apiGroup: rbac.authorization.k8s.io

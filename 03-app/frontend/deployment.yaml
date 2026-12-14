@@ -1,0 +1,51 @@
+# Prerequisite: the page as a ConfigMap
+#   kubectl create configmap frontend-html -n dev --from-file=index.html
+#
+# This is a placeholder for a real React build: swap the image and drop the volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: dev
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.27-alpine
+        ports:
+        - containerPort: 80
+        resources:
+          requests: {cpu: 50m, memory: 32Mi}
+          limits:   {cpu: 100m, memory: 64Mi}
+        readinessProbe:
+          httpGet: {path: /, port: 80}
+        livenessProbe:
+          httpGet: {path: /, port: 80}
+          initialDelaySeconds: 10
+        volumeMounts:
+        - name: html
+          mountPath: /usr/share/nginx/html/index.html
+          subPath: index.html
+      volumes:
+      - name: html
+        configMap:
+          name: frontend-html
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: dev
+spec:
+  selector:
+    app: frontend
+  ports:
+  - port: 80
